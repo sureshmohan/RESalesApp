@@ -136,6 +136,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var KEY_NAME = "sales_app_password";
   var lastRows = [];
+  var lastUsage = null;
 
   function getKey() { try { return localStorage.getItem(KEY_NAME) || ""; } catch (e) { return ""; } }
   function setKey(v) { try { localStorage.setItem(KEY_NAME, v); } catch (e) {} }
@@ -285,7 +286,11 @@
       if (prop.yearBuilt) bits.push("built " + prop.yearBuilt);
     }
     $("propmeta").textContent = bits.join(" · ");
-    $("foot").textContent = "Sold dates come from recorded deeds. Listing dates come from listing data and may not exist for every sale.";
+    var foot = "Sold dates come from recorded deeds. Listing dates come from listing data and may not exist for every sale.";
+    if (lastUsage) {
+      foot += " Data lookups used this month: " + lastUsage.used + " of " + lastUsage.limit + (lastUsage.cached ? " (this result was cached and cost nothing)." : ".");
+    }
+    $("foot").textContent = foot;
     $("result").hidden = false;
     lastRows = rows;
   }
@@ -303,6 +308,7 @@
       var data = await lookup(address, key);
       var prop = data.property;
       var listings = data.listings || [];
+      lastUsage = data.usage || null;
       if (!prop && !listings.length) {
         show("No record found for that address. Include street, city, state and ZIP.");
         return;
