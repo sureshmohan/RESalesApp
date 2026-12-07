@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Property Sales History</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+  /* Layout: one centered column. Address bar on top, results table below. */
+  :root {
+    --bg: #f6f8f8;
+    --surface: #ffffff;
+    --fg: #14232a;
+    --muted: #5d6f77;
+    --line: #dbe3e6;
+    --accent: #0f6b66;
+    --accent-fg: #ffffff;
+    --good: #1b7a45;
+    --bad: #b3402e;
+    --warn-bg: #fdf3dc;
+    --warn-fg: #6b4b05;
+    --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0e171a; --surface: #152126; --fg: #e5eef0; --muted: #93a6ad; --line: #26373d;
+      --accent: #4fc4bb; --accent-fg: #07201e; --good: #5fcf8f; --bad: #f0907c;
+      --warn-bg: #3a2f10; --warn-fg: #f1d28a; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0e171a; --surface: #152126; --fg: #e5eef0; --muted: #93a6ad; --line: #26373d;
+    --accent: #4fc4bb; --accent-fg: #07201e; --good: #5fcf8f; --bad: #f0907c;
+    --warn-bg: #3a2f10; --warn-fg: #f1d28a; color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 15px/1.5 var(--font-body);
+    padding-block: 40px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  main { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
+  h1 { font: 600 28px/1.2 var(--font-display); margin: 0; text-wrap: balance; }
+  .sub { color: var(--muted); margin: 6px 0 0; max-width: 60ch; }
+  form { display: flex; gap: 10px; flex-wrap: wrap; }
+  input[type="text"], input[type="password"] {
+    font: inherit; color: var(--fg); background: var(--surface);
+    border: 1px solid var(--line); border-radius: 6px; padding: 11px 12px; min-width: 0;
+  }
+  #address { flex: 1 1 320px; }
+  button {
+    font: 500 15px var(--font-body); border-radius: 6px; padding: 11px 18px; cursor: pointer;
+    border: 1px solid var(--accent); background: var(--accent); color: var(--accent-fg);
+  }
+  button.ghost { background: transparent; color: var(--accent); }
+  button:disabled { opacity: .55; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  details { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 10px 14px; }
+  summary { cursor: pointer; font-weight: 500; }
+  details .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+  details input { flex: 1 1 260px; }
+  details p { color: var(--muted); margin: 10px 0 0; font-size: 13px; }
+  a { color: var(--accent); }
+  .msg { padding: 12px 14px; border-radius: 6px; background: var(--warn-bg); color: var(--warn-fg); }
+  .prop { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: baseline; justify-content: space-between; }
+  .prop h2 { font: 600 19px/1.3 var(--font-display); margin: 0; }
+  .prop span { color: var(--muted); font-size: 13px; }
+  .tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+  table { border-collapse: collapse; width: 100%; min-width: 640px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+  tr:last-child td { border-bottom: 0; }
+  td.num, th.num { text-align: right; }
+  .empty { color: var(--muted); }
+  .pos { color: var(--good); } .neg { color: var(--bad); }
+  .note { color: var(--muted); font-size: 13px; }
+  .tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Property Sales History</h1>
+    <p class="sub">Type or paste a US address to see when it was listed, when it sold, and the list and sold prices.</p>
+  </header>
+
+  <details id="keybox">
+    <summary>Access password</summary>
+    <div class="row">
+      <input type="password" id="apikey" placeholder="Enter the access password" autocomplete="current-password">
+      <button type="button" class="ghost" id="savekey">Save on this device</button>
+    </div>
+    <p>Ask the site owner for the password. It is stored only in this browser.</p>
+  </details>
+
+  <form id="form">
+    <input type="text" id="address" placeholder="123 Main St, Daly City, CA 94014" autocomplete="street-address" required>
+    <button type="submit" id="go">Get sales history</button>
+  </form>
+
+  <div id="status" class="msg" hidden></div>
+
+  <section id="result" hidden>
+    <div class="prop">
+      <h2 id="propaddr"></h2>
+      <span id="propmeta"></span>
+    </div>
+    <div class="tablewrap" style="margin-top:12px">
+      <table>
+        <thead>
+          <tr>
+            <th>Listed</th>
+            <th>Sold / recorded</th>
+            <th class="num">List price</th>
+            <th class="num">Sold price</th>
+            <th class="num">Sold vs list</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="tools" style="margin-top:12px">
+      <button type="button" class="ghost" id="copy">Copy as CSV</button>
+      <span class="note" id="foot"></span>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  var API = "/api/lookup";
+  var $ = function (id) { return document.getElementById(id); };
+  var KEY_NAME = "sales_app_password";
+  var lastRows = [];
+
+  function getKey() { try { return localStorage.getItem(KEY_NAME) || ""; } catch (e) { return ""; } }
+  function setKey(v) { try { localStorage.setItem(KEY_NAME, v); } catch (e) {} }
+
+  var k = getKey();
+  if (k) { $("apikey").value = k; } else { $("keybox").open = true; }
+
+  $("savekey").addEventListener("click", function () {
+    setKey($("apikey").value.trim());
+    show("Password saved on this device.");
+  });
+
+  function show(text) {
+    var s = $("status");
+    s.textContent = text;
+    s.hidden = !text;
+  }
+
+  function day(s) { return s ? String(s).slice(0, 10) : ""; }
+  function ts(d) { return d ? Date.parse(d + "T00:00:00Z") : NaN; }
+  function fmtDate(d) {
+    if (!d) return "";
+    var t = ts(d);
+    if (isNaN(t)) return d;
+    return new Date(t).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+  }
+  function money(n) {
+    return typeof n === "number" && isFinite(n) ? "$" + Math.round(n).toLocaleString("en-US") : "";
+  }
+
+  async function lookup(address, pw) {
+    var res = await fetch(API + "?address=" + encodeURIComponent(address), { headers: { "X-App-Password": pw } });
+    var data = {};
+    try { data = await res.json(); } catch (e) {}
+    if (res.status === 401) throw new Error("Wrong password.");
+    if (!res.ok) throw new Error(data.error || "Something went wrong (" + res.status + ").");
+    return data;
+  }
+
+  function entries(history) {
+    var out = [];
+    if (!history || typeof history !== "object") return out;
+    Object.keys(history).forEach(function (key) {
+      var h = history[key] || {};
+      out.push({ date: day(h.date || key), event: String(h.event || ""), price: typeof h.price === "number" ? h.price : null });
+    });
+    return out;
+  }
+
+  function build(prop, listings) {
+    var sales = [];
+    entries(prop && prop.history).forEach(function (e) {
+      if (/sale/i.test(e.event) && !/list/i.test(e.event)) sales.push({ date: e.date, price: e.price });
+    });
+    if (prop && prop.lastSaleDate) {
+      var d = day(prop.lastSaleDate);
+      if (!sales.some(function (s) { return s.date === d; })) {
+        sales.push({ date: d, price: typeof prop.lastSalePrice === "number" ? prop.lastSalePrice : null });
+      }
+    }
+
+    var lst = [];
+    function addListing(date, price, status, removed) {
+      if (!date) return;
+      var existing = lst.filter(function (l) { return l.date === date; })[0];
+      if (existing) {
+        if (existing.price == null && price != null) existing.price = price;
+        if (status && !existing.status) existing.status = status;
+        if (removed && !existing.removed) existing.removed = removed;
+        return;
+      }
+      lst.push({ date: date, price: price, status: status || "", removed: removed || "", used: false });
+    }
+    (listings || []).forEach(function (L) {
+      entries(L.history).forEach(function (e) {
+        if (/list/i.test(e.event)) addListing(e.date, e.price, "", "");
+      });
+      addListing(day(L.listedDate), typeof L.price === "number" ? L.price : null, L.status, day(L.removedDate));
+    });
+
+    sales.sort(function (a, b) { return ts(b.date) - ts(a.date); });
+    var rows = [];
+    sales.forEach(function (s) {
+      var best = null;
+      lst.forEach(function (l) {
+        if (l.used) return;
+        var gap = ts(s.date) - ts(l.date);
+        if (gap >= 0 && gap <= 548 * 86400000 && (!best || ts(l.date) > ts(best.date))) best = l;
+      });
+      if (best) best.used = true;
+      rows.push({
+        listed: best ? best.date : "",
+        sold: s.date,
+        listPrice: best ? best.price : null,
+        soldPrice: s.price,
+        note: ""
+      });
+    });
+    lst.forEach(function (l) {
+      if (l.used) return;
+      rows.push({
+        listed: l.date, sold: "", listPrice: l.price, soldPrice: null,
+        note: /active/i.test(l.status) ? "Active listing" : "No recorded sale"
+      });
+    });
+    rows.sort(function (a, b) {
+      return ts(b.sold || b.listed) - ts(a.sold || a.listed);
+    });
+    return rows;
+  }
+
+  function cell(tr, text, cls) {
+    var td = document.createElement("td");
+    if (cls) td.className = cls;
+    if (text) td.textContent = text; else { td.textContent = "n/a"; td.classList.add("empty"); }
+    tr.appendChild(td);
+    return td;
+  }
+
+  function render(prop, rows) {
+    var tb = $("rows");
+    tb.textContent = "";
+    rows.forEach(function (r) {
+      var tr = document.createElement("tr");
+      cell(tr, fmtDate(r.listed));
+      var soldText = r.sold ? fmtDate(r.sold) : (r.note || "");
+      cell(tr, soldText);
+      cell(tr, money(r.listPrice), "num");
+      cell(tr, money(r.soldPrice), "num");
+      var td = document.createElement("td");
+      td.className = "num";
+      if (r.listPrice && r.soldPrice) {
+        var pct = (r.soldPrice - r.listPrice) / r.listPrice * 100;
+        td.textContent = (pct > 0 ? "+" : "") + pct.toFixed(1) + "%";
+        td.classList.add(pct >= 0 ? "pos" : "neg");
+      } else { td.textContent = "n/a"; td.classList.add("empty"); }
+      tr.appendChild(td);
+      tb.appendChild(tr);
+    });
+    $("propaddr").textContent = (prop && prop.formattedAddress) || $("address").value.trim();
+    var bits = [];
+    if (prop) {
+      if (prop.propertyType) bits.push(prop.propertyType);
+      if (prop.bedrooms != null) bits.push(prop.bedrooms + " bd");
+      if (prop.bathrooms != null) bits.push(prop.bathrooms + " ba");
+      if (prop.squareFootage) bits.push(Number(prop.squareFootage).toLocaleString("en-US") + " sq ft");
+      if (prop.yearBuilt) bits.push("built " + prop.yearBuilt);
+    }
+    $("propmeta").textContent = bits.join(" · ");
+    $("foot").textContent = "Sold dates come from recorded deeds. Listing dates come from listing data and may not exist for every sale.";
+    $("result").hidden = false;
+    lastRows = rows;
+  }
+
+  $("form").addEventListener("submit", async function (ev) {
+    ev.preventDefault();
+    var address = $("address").value.trim();
+    var key = $("apikey").value.trim() || getKey();
+    if (!key) { $("keybox").open = true; show("Enter the access password first."); return; }
+    setKey(key);
+    $("go").disabled = true;
+    $("result").hidden = true;
+    show("Looking up " + address + "...");
+    try {
+      var data = await lookup(address, key);
+      var prop = data.property;
+      var listings = data.listings || [];
+      if (!prop && !listings.length) {
+        show("No record found for that address. Include street, city, state and ZIP.");
+        return;
+      }
+      var rows = build(prop, listings);
+      if (!rows.length) {
+        render(prop, rows);
+        show("The property was found, but no sale or listing history is on file.");
+        return;
+      }
+      render(prop, rows);
+      show("");
+    } catch (e) {
+      if (e instanceof TypeError) {
+        show("Could not reach the server. Check your connection and try again.");
+      } else {
+        show(e.message || "Something went wrong.");
+      }
+    } finally {
+      $("go").disabled = false;
+    }
+  });
+
+  $("copy").addEventListener("click", function () {
+    var lines = ["Listed,Sold,List price,Sold price"];
+    lastRows.forEach(function (r) {
+      lines.push([r.listed, r.sold, r.listPrice == null ? "" : r.listPrice, r.soldPrice == null ? "" : r.soldPrice].join(","));
+    });
+    var text = lines.join("\n");
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { show("Copied. Paste into Sheets or Excel."); },
+        function () { show("Copy was blocked by the browser."); });
+    }
+  });
+})();
+</script>
+</body>
+</html>
